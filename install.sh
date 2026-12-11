@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # iai Skill — one-click installer / checker / deployer.
 #
-# Recommended one-liner for new teammates (idempotent — safe to re-run for upgrades):
+# Recommended one-liner for new teammates (idempotent — re-run it to upgrade):
 #
-#   rm -rf ~/iai-skill && git clone https://github.com/almightyYantao/it-iai-skill.git ~/iai-skill \
-#     && bash ~/iai-skill/install.sh install
+#   curl -fsSL https://raw.githubusercontent.com/almightyYantao/it-iai-skill/main/install.sh | bash
+#
+# It fetches the repo into ~/iai-skill (override with IAI_SKILL_DIR), updating
+# an existing checkout in place, installs missing deps (jq, zstd, git, ...)
+# and runs `install` from there.
 #
 # Usage:
 #   ./install.sh install     # idempotent install (recommended)
@@ -50,18 +53,59 @@ title() { printf '\n%s%s%s\n'  "$C_BOLD" "$*"    "$C_OFF"; }
 
 die() { err "$*"; exit 1; }
 
+# --- bootstrap (curl | bash) ------------------------------------------------
+# Piped through bash there is no file on disk to find SKILL.md next to, so
+# fetch the repo into $IAI_SKILL_DIR (clone, or update an existing checkout)
+# and re-run the installer from there. Wrapped in a function so a truncated
+# download never runs half a bootstrap.
+
+REPO_URL="${IAI_SKILL_REPO:-https://github.com/almightyYantao/it-iai-skill.git}"
+TARBALL_URL="${IAI_SKILL_TARBALL:-https://codeload.github.com/almightyYantao/it-iai-skill/tar.gz/refs/heads/main}"
+
+bootstrap() {
+  local dir="${IAI_SKILL_DIR:-$HOME/iai-skill}" bak
+  bak="$dir.bak-$(date +%Y%m%d%H%M%S)"
+  title "Fetching iai Skill into $dir"
+
+  if [[ -d "$dir/.git" ]] && command -v git >/dev/null 2>&1; then
+    if git -C "$dir" pull --ff-only --quiet; then
+      ok "updated existing checkout"
+    else
+      warn "could not fast-forward $dir (local changes?) — moving it to $bak"
+      mv "$dir" "$bak"
+    fi
+  elif [[ -e "$dir" ]]; then
+    warn "$dir exists but is not a git checkout — moving it to $bak"
+    mv "$dir" "$bak"
+  fi
+
+  if [[ ! -e "$dir" ]]; then
+    if command -v git >/dev/null 2>&1; then
+      git clone --quiet --depth 1 "$REPO_URL" "$dir" || die "git clone failed: $REPO_URL"
+    else
+      info "git not found — downloading a snapshot instead (the installer adds git next)"
+      mkdir -p "$dir"
+      curl -fsSL "$TARBALL_URL" | tar -xz -C "$dir" --strip-components 1 \
+        || die "download failed: $TARBALL_URL"
+    fi
+    ok "fetched into $dir"
+  fi
+
+  # Our stdin is the pipe the script came from; give the prompts the terminal.
+  if { : </dev/tty; } 2>/dev/null; then
+    exec bash "$dir/install.sh" "${@:-install}" </dev/tty
+  fi
+  exec bash "$dir/install.sh" "${@:-install}"
+}
+
+if [[ ! -f "${BASH_SOURCE[0]:-}" ]]; then bootstrap "$@"; fi
+
 # --- locate skill source --------------------------------------------------
 # Resolve the directory containing THIS script — that's the skill root.
-# Robust against symlinks, spaces in path, and running via curl|bash pipe
-# (in which case BASH_SOURCE is the temp path and we abort with a hint).
+# Robust against symlinks and spaces in path.
 
 resolve_self() {
   local src="${BASH_SOURCE[0]}"
-  if [[ -z "$src" || "$src" == "bash" || "$src" == "-bash" ]]; then
-    err "this script must be run as a file, not piped through bash."
-    err "clone the repo first, then: bash skill/install.sh"
-    exit 1
-  fi
   while [[ -L "$src" ]]; do
     local d
     d=$(cd "$(dirname "$src")" && pwd)

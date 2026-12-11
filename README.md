@@ -5,17 +5,16 @@ Claude Code skill for **iai (爱 AI)** — Longbridge's internal one-click deplo
 ## 安装
 
 ```bash
-rm -rf ~/iai-skill && \
-  git clone https://github.com/almightyYantao/it-iai-skill.git ~/iai-skill && \
-  bash ~/iai-skill/install.sh install
+curl -fsSL https://raw.githubusercontent.com/almightyYantao/it-iai-skill/main/install.sh | bash
 ```
 
 幂等，已装的直接重跑就是升级。安装器会：
 
-1. 检查 `bash / curl / jq / tar / zstd / git` 都装了
-2. 在 `~/.claude/skills/iai` 创建 symlink → Claude Code 自动认出来
-3. 引导你填 API URL 和 Deploy Token，写到 `~/.vibedeploy/`
-4. 用 `/healthz` 和 `/v1/whoami` 试一下能不能联通
+1. 把仓库下载到 `~/iai-skill`（已存在就原地更新；想换位置设 `IAI_SKILL_DIR`）
+2. 缺 `jq / zstd / git` 等依赖就自动装（macOS 用 Homebrew，Linux 用 apt / dnf / yum / apk）
+3. 在 `~/.claude/skills/iai` 创建 symlink → Claude Code 自动认出来
+4. 引导你填 API URL 和 Deploy Token，写到 `~/.vibedeploy/`
+5. 用 `/healthz` 和 `/v1/whoami` 试一下能不能联通
 
 ## 用法
 
